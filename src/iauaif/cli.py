@@ -38,8 +38,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "-m",
         "--method",
-        default="POST",
-        help="HTTP method (default: POST)",
+        default=None,
+        help="HTTP method (default: POST, or from config)",
     )
     parser.add_argument(
         "-H",
@@ -87,22 +87,22 @@ def parse_args() -> argparse.Namespace:
         "-r",
         "--rounds",
         type=int,
-        default=10,
-        help="Requests per identifier (default: 10)",
+        default=None,
+        help="Requests per identifier (default: 10, or from config)",
     )
     parser.add_argument(
         "-d",
         "--delay",
         type=float,
-        default=0.5,
-        help="Delay between requests in seconds (default: 0.5)",
+        default=None,
+        help="Delay between requests in seconds (default: 0.5, or from config)",
     )
     parser.add_argument(
         "--timeout",
         type=float,
-        default=30.0,
+        default=None,
         metavar="SECONDS",
-        help="Per-request timeout (default: 30)",
+        help="Per-request timeout (default: 30, or from config)",
     )
     parser.add_argument(
         "-o",
@@ -131,10 +131,10 @@ def build_config(args: argparse.Namespace) -> ProbeConfig:
     """Build ProbeConfig from args, optionally merging with config file."""
     if args.config_file:
         config = load_config(args.config_file)
-        # Override with CLI args if provided
+        # Override only when user explicitly passed CLI options (not argparse defaults)
         if args.url:
             config.url = args.url
-        if args.method:
+        if args.method is not None:
             config.method = args.method.upper()
         if args.body_template:
             config.body_template = args.body_template
@@ -179,9 +179,9 @@ def build_config(args: argparse.Namespace) -> ProbeConfig:
         known_valid=args.known_valid,
         known_invalid=args.known_invalid,
         test_identifiers=test_ids,
-        rounds=args.rounds,
-        timeout=args.timeout,
-        delay=args.delay,
+        rounds=args.rounds if args.rounds is not None else 10,
+        timeout=args.timeout if args.timeout is not None else 30.0,
+        delay=args.delay if args.delay is not None else 0.5,
         follow_redirects=True,
     )
 

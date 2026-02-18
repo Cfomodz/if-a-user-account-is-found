@@ -115,9 +115,15 @@ def analyze(
     for id_ in known_invalid:
         invalid_times.extend(get_times(id_))
 
+    # Apply IQR outlier filtering before stats and Welch tests (noisy networks)
+    valid_filtered = iqr_filter(valid_times)
+    valid_filtered = valid_filtered if valid_filtered else valid_times
+    invalid_filtered = iqr_filter(invalid_times)
+    invalid_filtered = invalid_filtered if invalid_filtered else invalid_times
+
     baseline_valid_stats = compute_stats(valid_times)
     baseline_invalid_stats = compute_stats(invalid_times)
-    baseline_p_value = welch_ttest(valid_times, invalid_times)
+    baseline_p_value = welch_ttest(valid_filtered, invalid_filtered)
     channel_detected = baseline_p_value < confidence_threshold
 
     classifications: list[ClassificationResult] = []
@@ -136,9 +142,12 @@ def analyze(
             )
             continue
 
+        test_filtered = iqr_filter(test_times)
+        test_filtered = test_filtered if test_filtered else test_times
+
         test_stats = compute_stats(test_times)
-        p_vs_valid = welch_ttest(test_times, valid_times)
-        p_vs_invalid = welch_ttest(test_times, invalid_times)
+        p_vs_valid = welch_ttest(test_filtered, valid_filtered)
+        p_vs_invalid = welch_ttest(test_filtered, invalid_filtered)
 
         verdict: Literal["LIKELY_EXISTS", "LIKELY_NOT_FOUND", "INCONCLUSIVE"]
         confidence_note: str
