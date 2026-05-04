@@ -1,0 +1,41 @@
+# Example configuration for timing-based user enumeration testing
+#
+# Many password-reset flows respond identically for existing and non-existing
+# accounts, but take longer when an email/SMS is actually sent. This config
+# targets such an endpoint.
+#
+# Use only against systems you have explicit authorization to test.
+
+url: "https://example.com/api/forgot-password"
+method: POST
+
+# Request body must contain {identifier} placeholder (email, username, etc.)
+body_template: |
+  {"email": "{identifier}"}
+
+# Headers (e.g., CSRF token, cookies, Content-Type)
+headers:
+  Content-Type: application/json
+  # X-CSRF-Token: your-csrf-token
+  # Cookie: session=your-session-cookie
+
+# Identifiers you KNOW exist (baseline "slow" — email sent)
+known_valid:
+  - known-good@example.com
+
+# Identifiers you KNOW do NOT exist (baseline "fast" — no email)
+known_invalid:
+  - definitely-not-real-xyz999@example.com
+  - noreply@invalid-domain-zzz.com
+
+# Identifiers to test
+test_identifiers:
+  - user1@example.com
+  - user2@example.com
+  - possibly-real@example.com
+
+# Request tuning
+rounds: 10          # Requests per identifier (more = better stats, slower)
+delay: 0.5          # Seconds between requests (avoid rate limiting)
+timeout: 30.0       # Per-request timeout
+follow_redirects: true
