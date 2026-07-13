@@ -119,6 +119,15 @@ def parse_args() -> argparse.Namespace:
         help="P-value threshold for significance (default: 0.05)",
     )
     parser.add_argument(
+        "--min-effect",
+        type=float,
+        default=None,
+        dest="min_effect_ms",
+        metavar="MS",
+        help="Minimum median gap (ms) for a channel to count as detected "
+        "(default: 1.0, or from config)",
+    )
+    parser.add_argument(
         "-v",
         "--verbose",
         action="store_true",
@@ -156,6 +165,8 @@ def build_config(args: argparse.Namespace) -> ProbeConfig:
             config.delay = args.delay
         if args.timeout is not None:
             config.timeout = args.timeout
+        if args.min_effect_ms is not None:
+            config.min_effect_ms = args.min_effect_ms
         return config
 
     # Build from CLI only
@@ -183,6 +194,7 @@ def build_config(args: argparse.Namespace) -> ProbeConfig:
         timeout=args.timeout if args.timeout is not None else 30.0,
         delay=args.delay if args.delay is not None else 0.5,
         follow_redirects=True,
+        min_effect_ms=args.min_effect_ms if args.min_effect_ms is not None else 1.0,
     )
 
 
@@ -205,59 +217,60 @@ async def main_async() -> int:
     """Async main entry point."""
     args = parse_args()
     config = build_config(args)
-    console = Console()
+    # Status/progress goes to stderr so stdout stays clean for -o json/-o csv.
+    console = Console(stderr=True)
 
     if err := validate_config(config, args):
         console.print(f"[red]Error:[/red] {err}")
         return 1
 
-    # Calibration phase
-    calibration_ids = config.known_valid + config.known_invalid
-    console.print("[bold]Calibration phase[/bold] — probing known-valid and known-invalid...")
-    calibration_results = await run_probes(
+    # Probe every identifier (baselines + tests) in a single interleaved run so
+    # that latency drift is spread evenly across all of them and cannot masquerade
+    # as a per-identifier signal. De-dupe while preserving order.
+    all_ids: list[str] = []
+    for id_ in config.known_valid + config.known_invalid + config.test_identifiers:
+        if id_ not in all_ids:
+            all_ids.append(id_)
+
+    console.print(
+        f"[bold]Probing[/bold] {len(all_ids)} identifiers, "
+        f"{config.rounds} interleaved rounds each..."
+    )
+    all_results = await run_probes(
         config,
-        calibration_ids,
+        all_ids,
         warmup=True,
         verbose=args.verbose,
     )
 
-    # Quick analysis to check baseline distinguishability
-    calibration_analysis = analyze(
-        calibration_results,
-        config.known_valid,
-        config.known_invalid,
-        [],  # No test identifiers yet
-        confidence_threshold=args.confidence,
-    )
-
-    if not calibration_analysis.channel_detected:
-        console.print(
-            "\n[red]Aborting:[/red] Timing channel not detected. "
-            "Known-valid and known-invalid baselines are not statistically different "
-            f"(p={calibration_analysis.baseline_p_value:.4f}). "
-            "The target may not be vulnerable, or try more rounds/different identifiers."
-        )
-        return 1
-
-    # Testing phase
-    console.print("\n[bold]Testing phase[/bold] — probing test identifiers...")
-    test_results = await run_probes(
-        config,
-        config.test_identifiers,
-        warmup=False,
-        verbose=args.verbose,
-    )
-
-    all_results = calibration_results + test_results
     analysis = analyze(
         all_results,
         config.known_valid,
         config.known_invalid,
         config.test_identifiers,
         confidence_threshold=args.confidence,
+        min_effect_ms=config.min_effect_ms,
     )
 
-    # Report
+    if analysis.body_length_differs:
+        console.print(
+            "[yellow]Warning:[/yellow] known-valid and known-invalid responses have "
+            "different body lengths — existence may leak via the response body itself, "
+            "independent of timing."
+        )
+
+    if not analysis.channel_detected:
+        console.print(
+            "\n[red]Timing channel not detected.[/red] Known-valid and known-invalid "
+            f"baselines are not distinguishable (p={analysis.baseline_p_value:.4f}, "
+            f"median gap={analysis.baseline_effect_ms:.2f}ms < {config.min_effect_ms:.2f}ms). "
+            "The target may not be vulnerable; try more rounds or different identifiers."
+        )
+        # Still emit the (inconclusive) machine-readable report for json/csv consumers.
+        if args.output in ("json", "csv"):
+            report(all_results, analysis, format=args.output)
+        return 1
+
     report(all_results, analysis, format=args.output)
 
     return 0

@@ -24,6 +24,7 @@ class ProbeConfig:
     timeout: float = 30.0
     delay: float = 0.5
     follow_redirects: bool = True
+    min_effect_ms: float = 1.0
 
     def render_body(self, identifier: str) -> str:
         """Replace {identifier} placeholder in body template."""
@@ -59,4 +60,5 @@ def _parse_config(data: dict[str, Any]) -> ProbeConfig:
         timeout=float(data.get("timeout", 30.0)),
         delay=float(data.get("delay", 0.5)),
         follow_redirects=data.get("follow_redirects", True),
+        min_effect_ms=float(data.get("min_effect_ms", 1.0)),
     )

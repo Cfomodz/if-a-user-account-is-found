@@ -61,6 +61,7 @@ iauaif -u https://example.com/api/forgot-password -m POST \
 | `--timeout SEC` | Per-request timeout (default: 30) |
 | `-o, --output {table,json,csv}` | Output format |
 | `--confidence FLOAT` | P-value threshold (default: 0.05) |
+| `--min-effect MS` | Minimum median gap (ms) for a channel to count as detected (default: 1.0) |
 | `-v, --verbose` | Verbose output |
 
 ### Output formats
@@ -69,12 +70,30 @@ iauaif -u https://example.com/api/forgot-password -m POST \
 - **json**: Machine-readable output with raw timing data and analysis
 - **csv**: Raw timing data export for external analysis
 
+Progress and status messages are written to **stderr**, so `json`/`csv` output on
+**stdout** stays clean and pipeable (e.g. `iauaif -c cfg.yaml -o json | jq`).
+
 ## Workflow
 
-1. **Calibration:** Probes known-valid and known-invalid identifiers to establish timing baselines.
-2. **Early abort:** If baselines are not statistically distinguishable (p ≥ 0.05), the tool reports that the timing channel is not detected and exits.
-3. **Testing:** Probes each test identifier.
-4. **Analysis:** Classifies each test identifier using Welch's t-test against both baselines and prints the report.
+1. **Interleaved probing:** All identifiers — known-valid, known-invalid, and
+   test — are probed in a single run using round-robin sampling (one request to
+   each per round, order reshuffled each round, over one shared connection).
+   This spreads every identifier's samples evenly across the whole measurement
+   window so that latency drift (server warm-up, GC, load, congestion) cannot be
+   mistaken for a per-identifier signal.
+2. **Channel detection:** Welch's t-test compares the known-valid and
+   known-invalid baselines. A channel is reported only when the difference is
+   both statistically significant (p < `--confidence`) **and** large enough to
+   matter (median gap ≥ `--min-effect`), so sub-millisecond noise can't trip a
+   false detection. If not detected, the tool reports that and exits non-zero.
+3. **Classification:** Each test identifier is placed relative to both baselines
+   using significance and distance — a valid account that differs slightly from
+   the valid baseline but sits far closer to it than to invalid is still
+   classified as LIKELY EXISTS.
+
+> Non-2xx/3xx responses (e.g. 429 rate-limits) are excluded from the timing
+> analysis, and a warning is emitted if valid/invalid responses have different
+> body sizes (existence would then leak via the body itself, not just timing).
 
 ## Config file example
 
