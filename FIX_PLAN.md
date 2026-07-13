@@ -1,5 +1,12 @@
 # Diagnosis & Fix Plan — why the enumeration tool "isn't working"
 
+> **Status: implemented.** All P0/P1/P2 items below are done. Verified against
+> both mock scenarios — the no-signal/drift case now correctly reports "channel
+> not detected" (was a p=0.0 false positive), the real-signal case still detects
+> and classifies correctly, and `-o json`/`-o csv` emit clean stdout. See
+> `tests/test_requester.py` (interleaving) and `tests/test_analyzer.py`
+> (effect-size gate, error/body filtering, distance classification).
+
 ## TL;DR
 
 The tool gives **confident but unreliable verdicts**. Its statistics are correct

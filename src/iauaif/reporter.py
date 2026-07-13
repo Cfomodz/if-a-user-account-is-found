@@ -41,7 +41,10 @@ def report_table(
         f"mean={analysis.baseline_invalid_stats.mean:.1f}ms "
         f"median={analysis.baseline_invalid_stats.median:.1f}ms"
     )
-    cons.print(f"  Welch's t-test (valid vs invalid): p={analysis.baseline_p_value:.4f}")
+    cons.print(
+        f"  Welch's t-test (valid vs invalid): p={analysis.baseline_p_value:.4f}, "
+        f"median gap={analysis.baseline_effect_ms:.2f}ms"
+    )
     if analysis.channel_detected:
         cons.print("  [green]✓ Timing channel DETECTED[/green] (baselines differ)")
     else:
@@ -110,6 +113,8 @@ def report_json(
             "baseline_invalid": stats_to_dict(analysis.baseline_invalid_stats),
             "channel_detected": analysis.channel_detected,
             "baseline_p_value": analysis.baseline_p_value,
+            "baseline_effect_ms": analysis.baseline_effect_ms,
+            "body_length_differs": analysis.body_length_differs,
             "classifications": [
                 {
                     "identifier": c.identifier,

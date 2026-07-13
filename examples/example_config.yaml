@@ -39,3 +39,9 @@ rounds: 10          # Requests per identifier (more = better stats, slower)
 delay: 0.5          # Seconds between requests (avoid rate limiting)
 timeout: 30.0       # Per-request timeout
 follow_redirects: true
+
+# Detection sensitivity
+min_effect_ms: 1.0  # Minimum median gap (ms) between valid/invalid baselines for
+                    # a channel to count as "detected". Guards against flagging
+                    # statistically-significant-but-negligible noise. Raise it on
+                    # noisy networks; lower it to chase very small signals.
